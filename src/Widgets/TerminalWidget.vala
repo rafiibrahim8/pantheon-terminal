@@ -307,6 +307,85 @@ namespace Terminal {
             allow_hyperlink = has_focus;
         }
 
+        /*
+         * Natural drag-select.
+         *
+         * When the application running in the terminal is tracking the mouse
+         * (tmux with `mouse on`, nvim with `mouse=a`, htop, ...) VTE forwards
+         * primary drags to it as mouse reports, so no terminal-side selection
+         * is ever made and there is nothing for Ctrl+C to copy. VTE's escape
+         * hatch is to hold Shift, which suppresses the forwarding.
+         *
+         * This flips that default: a plain primary press acts as if Shift were
+         * held (native selection, copyable with Ctrl+C), and Shift+press acts
+         * as if it were not (forwarded to the application, so TUI mouse
+         * support stays reachable).
+         *
+         * VTE's GTK3 handler reads the modifier straight off this event
+         * (vte_terminal_button_press -> Widget::read_modifiers_from_gdk ->
+         * gdk_event_get_state), and this override runs before VTE's class
+         * closure, so flipping the bit here is all that is required.
+         *
+         * Controlled by the "natural-drag-select" setting, alongside
+         * "natural-copy-paste" in the settings popover.
+         */
+        /* Set while a primary drag is being handed to the application rather
+         * than used for a terminal selection, so the motion and release events
+         * of that same drag get the identical treatment as its press. Tracked
+         * as state instead of re-read from the modifiers because Shift may be
+         * let go before the mouse button is. */
+        private bool forwarding_primary_drag = false;
+
+        public override bool motion_notify_event (Gdk.EventMotion event) {
+            if (forwarding_primary_drag) {
+                event.state &= ~Gdk.ModifierType.SHIFT_MASK;
+            }
+
+            return base.motion_notify_event (event);
+        }
+
+        public override bool button_release_event (Gdk.EventButton event) {
+            if (event.button == Gdk.BUTTON_PRIMARY) {
+                if (forwarding_primary_drag) {
+                    event.state &= ~Gdk.ModifierType.SHIFT_MASK;
+                }
+
+                forwarding_primary_drag = false;
+            }
+
+            return base.button_release_event (event);
+        }
+
+        public override bool button_press_event (Gdk.EventButton event) {
+            if (Application.settings.get_boolean ("natural-drag-select") &&
+                event.type == Gdk.EventType.BUTTON_PRESS &&
+                event.button == Gdk.BUTTON_PRIMARY) {
+
+                /* Any primary press begins something new, so drop a stale
+                 * selection first. This covers two cases VTE would otherwise
+                 * leave alone: it reads Shift+press as "extend the existing
+                 * selection" when no application is tracking the mouse, and it
+                 * leaves an old highlight on screen when the press is being
+                 * forwarded to the application instead. */
+                unselect_all ();
+
+                if ((event.state & Gdk.ModifierType.SHIFT_MASK) != 0) {
+                    /* Hand the whole drag to the application: VTE encodes the
+                     * modifier into every mouse report it forwards, and tmux
+                     * would look up S-MouseDrag1Pane / S-MouseDragEnd1Pane,
+                     * which are unbound, leaving its copy-mode selection
+                     * stranded on screen. */
+                    event.state &= ~Gdk.ModifierType.SHIFT_MASK;
+                    forwarding_primary_drag = true;
+                } else {
+                    event.state |= Gdk.ModifierType.SHIFT_MASK;
+                    forwarding_primary_drag = false;
+                }
+            }
+
+            return base.button_press_event (event);
+        }
+
         private void button_pressed (Gtk.GestureMultiPress gesture, int n_press, double x, double y) {
             link_uri = null;
 

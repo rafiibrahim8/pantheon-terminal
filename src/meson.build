@@ -49,11 +49,16 @@ test_env = [
     'GIO_USE_VFS=local'
 ]
 
-add_test_setup(
-  'headless',
-  exe_wrapper: [ find_program('xvfb-run'), '-a', '-s', '-screen 0 1024x768x24 -noreset' ],
-  is_default: true
-)
+# xvfb-run is only needed to run the test suite headless; don't fail configure
+# on machines that only want to build the app.
+xvfb_run = find_program('xvfb-run', required: false)
+if xvfb_run.found()
+  add_test_setup(
+    'headless',
+    exe_wrapper: [ xvfb_run, '-a', '-s', '-screen 0 1024x768x24 -noreset' ],
+    is_default: true
+  )
+endif
 
 app_test = executable(
     meson.project_name() + '.tests.application',

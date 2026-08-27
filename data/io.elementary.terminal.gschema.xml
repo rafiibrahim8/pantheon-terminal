@@ -90,6 +90,11 @@
       <summary>Defined whether to use ctrl-c or ctrl-shift-c for copy</summary>
       <description>Enables or disables natural copy paste.</description>
     </key>
+    <key name="natural-drag-select" type="b">
+      <default>true</default>
+      <summary>Defines whether a plain drag selects text or is sent to the application</summary>
+      <description>When enabled, dragging with the primary button always makes a terminal selection, even while the running application is tracking the mouse, and Shift+drag sends the drag to the application instead. When disabled, the stock behaviour applies: drags go to the application and Shift+drag selects.</description>
+    </key>
     <key name="prefer-dark-style" type="b">
       <default>true</default>
       <summary>Whether or not the custom theme should use a dark or light window style</summary>
